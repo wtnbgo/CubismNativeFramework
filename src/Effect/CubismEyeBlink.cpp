@@ -74,6 +74,11 @@ void CubismEyeBlink::SetParameterIds(const csmVector<CubismIdHandle>& parameterI
     _parameterIds = parameterIds;
 }
 
+void CubismEyeBlink::AddParameterId(const CubismIdHandle parameterId)
+{
+    _parameterIds.PushBack(parameterId);
+}
+
 const csmVector<CubismIdHandle>& CubismEyeBlink::GetParameterIds() const
 {
     return _parameterIds;
@@ -152,7 +157,7 @@ void CubismEyeBlink::UpdateParameters(CubismModel* model, csmFloat32 deltaTimeSe
 
     for (csmUint32 i = 0; i < _parameterIds.GetSize(); ++i)
     {
-        model->SetParameterValue(_parameterIds[i], parameterValue);
+        model->MultiplyParameterValue(_parameterIds[i], parameterValue);
     }
 }
 

@@ -91,6 +91,16 @@ public:
     void SetupShaderProgramForMask(CubismRenderer_OpenGLES2* renderer, const CubismModel& model, const csmInt32 index);
 
     /**
+     * @brief   モザイク描画用のシェーダプログラムの一連のセットアップを実行する
+     *          描画対象のメッシュの形状で、画面キャプチャをピクセレートした内容を描画する
+     *
+     * @param[in]   renderer              ->  レンダラー
+     * @param[in]   model                 ->  描画対象のモデル
+     * @param[in]   index                 ->  描画対象のメッシュのインデックス
+     */
+    void SetupShaderProgramForMosaic(CubismRenderer_OpenGLES2* renderer, const CubismModel& model, const csmInt32 index);
+
+    /**
      * @brief   オフスクリーンからのシェーダプログラムの一連のセットアップを実行する
      *
      * @param[in]   renderer              ->  レンダラー
@@ -186,6 +196,7 @@ private:
         GLint UniformMultiplyColorLocation; ///< シェーダプログラムに渡す変数のアドレス(MultiplyColor)
         GLint UniformScreenColorLocation;   ///< シェーダプログラムに渡す変数のアドレス(ScreenColor)
         GLint UnifromChannelFlagLocation;   ///< シェーダプログラムに渡す変数のアドレス(ChannelFlag)
+        GLint UniformMosaicParamLocation;   ///< シェーダプログラムに渡す変数のアドレス(MosaicParam)
     };
     /**
      * @brief   CubismShaderSetを設定する

@@ -108,13 +108,131 @@ enum ShaderNames
     // カラー
     CSM_CREATE_BLEND_OVERLAP_SHADER_NAMES(Color),
 
+    // モザイク用 (カスタム拡張): マスク無 + マスク有 + マスク有反転
+    ShaderNames_Mosaic,
+    ShaderNames_MosaicMasked,
+    ShaderNames_MosaicMaskedInverted,
+
     // ブレンドモードの組み合わせ数 = 加算(5.2以前) + 乗算(5.2以前) + (通常 + 加算 + 加算(発光) + 比較(暗) + 乗算 + 焼き込みカラー + 焼き込み(リニア) + 比較(明) + スクリーン + 覆い焼きカラー + オーバーレイ + ソフトライト + ハードライト + リニアライト + 色相 + カラー) * (over + atop + out + conjoint over + disjoint over)
-    // シェーダの数 = コピー用 + マスク生成用 + (通常 + 加算 + 乗算 + ブレンドモードの組み合わせ数) * (マスク無 + マスク有 + マスク有反転 + マスク無の乗算済アルファ対応版 + マスク有の乗算済アルファ対応版 + マスク有反転の乗算済アルファ対応版)
+    // シェーダの数 = コピー用 + マスク生成用 + (通常 + 加算 + 乗算 + ブレンドモードの組み合わせ数) * (マスク無 + マスク有 + マスク有反転 + マスク無の乗算済アルファ対応版 + マスク有の乗算済アルファ対応版 + マスク有反転の乗算済アルファ対応版) + モザイク用3種
     ShaderNames_ShaderCount,
 
 #undef CSM_CREATE_BLEND_OVERLAP_SHADER_NAMES
 #undef CSM_CREATE_SHADER_NAMES
 };
+
+// ------------------------------------------------------------------
+// モザイク用シェーダ (カスタム拡張)
+// 画面キャプチャテクスチャをスクリーン座標でピクセレートサンプリングする
+// シェーダファイルには置かずソース埋め込みで保持する
+// ------------------------------------------------------------------
+
+// モザイク用頂点シェーダ (マスク無)
+static const csmChar* VertShaderSrcMosaic =
+#if defined(CSM_TARGET_IPHONE_ES2) || defined(CSM_TARGET_ANDROID_ES2) || defined(CSM_TARGET_GLAD_ES2) || defined(CSM_TARGET_HARMONYOS_ES3)
+        "#version 100\n"
+#else
+        "#version 120\n"
+#endif
+        "attribute vec4 a_position;"
+        "varying vec2 v_screenCoord;"
+        "uniform mat4 u_matrix;"
+        "void main()"
+        "{"
+        "gl_Position = u_matrix * a_position;"
+        "v_screenCoord = (gl_Position.xy / gl_Position.w + vec2(1.0)) / 2.0;" // (-1,-1)-(1,1) を (0,0)-(1,1) に正規化
+        "}";
+
+// モザイク用頂点シェーダ (マスク有)
+static const csmChar* VertShaderSrcMaskedMosaic =
+#if defined(CSM_TARGET_IPHONE_ES2) || defined(CSM_TARGET_ANDROID_ES2) || defined(CSM_TARGET_GLAD_ES2) || defined(CSM_TARGET_HARMONYOS_ES3)
+        "#version 100\n"
+#else
+        "#version 120\n"
+#endif
+        "attribute vec4 a_position;"
+        "varying vec2 v_screenCoord;"
+        "varying vec4 v_clipPos;"
+        "uniform mat4 u_matrix;"
+        "uniform mat4 u_clipMatrix;"
+        "void main()"
+        "{"
+        "gl_Position = u_matrix * a_position;"
+        "v_clipPos = u_clipMatrix * a_position;"
+        "v_screenCoord = (gl_Position.xy / gl_Position.w + vec2(1.0)) / 2.0;" // (-1,-1)-(1,1) を (0,0)-(1,1) に正規化
+        "}";
+
+// モザイク用フラグメントシェーダ (マスク無)
+static const csmChar* FragShaderSrcMosaic =
+#if defined(CSM_TARGET_IPHONE_ES2) || defined(CSM_TARGET_ANDROID_ES2) || defined(CSM_TARGET_GLAD_ES2) || defined(CSM_TARGET_HARMONYOS_ES3)
+        "#version 100\n"
+        "precision mediump float;"
+#else
+        "#version 120\n"
+#endif
+        "varying vec2 v_screenCoord;"
+        "uniform sampler2D s_texture0;" // 画面キャプチャ
+        "uniform vec4 u_baseColor;"
+        "uniform vec2 u_mosaicParam;"
+        "void main()"
+        "{"
+        "vec2 texCoord = (ceil(v_screenCoord * u_mosaicParam) - vec2(0.5)) / u_mosaicParam;" // ピクセレート処理(セル中心をサンプル)
+        "vec4 color = texture2D(s_texture0 , texCoord) * u_baseColor;"
+        "color.a = 1.0;"
+        "gl_FragColor = color;"
+        "}";
+
+// モザイク用フラグメントシェーダ (マスク有)
+static const csmChar* FragShaderSrcMaskMosaic =
+#if defined(CSM_TARGET_IPHONE_ES2) || defined(CSM_TARGET_ANDROID_ES2) || defined(CSM_TARGET_GLAD_ES2) || defined(CSM_TARGET_HARMONYOS_ES3)
+        "#version 100\n"
+        "precision mediump float;"
+#else
+        "#version 120\n"
+#endif
+        "varying vec2 v_screenCoord;"
+        "varying vec4 v_clipPos;"
+        "uniform sampler2D s_texture0;"
+        "uniform sampler2D s_texture1;"
+        "uniform vec4 u_channelFlag;"
+        "uniform vec4 u_baseColor;"
+        "uniform vec2 u_mosaicParam;"
+        "void main()"
+        "{"
+        "vec2 texCoord = (ceil(v_screenCoord * u_mosaicParam) - vec2(0.5)) / u_mosaicParam;" // ピクセレート処理(セル中心をサンプル)
+        "vec4 col_formask = texture2D(s_texture0 , texCoord) * u_baseColor;"
+        "col_formask.a = 1.0;"
+        "vec4 clipMask = (1.0 - texture2D(s_texture1, v_clipPos.xy / v_clipPos.w)) * u_channelFlag;"
+        "float maskVal = clipMask.r + clipMask.g + clipMask.b + clipMask.a;"
+        "col_formask = col_formask * maskVal;"
+        "gl_FragColor = col_formask;"
+        "}";
+
+// モザイク用フラグメントシェーダ (マスク有・反転)
+static const csmChar* FragShaderSrcMaskInvertedMosaic =
+#if defined(CSM_TARGET_IPHONE_ES2) || defined(CSM_TARGET_ANDROID_ES2) || defined(CSM_TARGET_GLAD_ES2) || defined(CSM_TARGET_HARMONYOS_ES3)
+        "#version 100\n"
+        "precision mediump float;"
+#else
+        "#version 120\n"
+#endif
+        "varying vec2 v_screenCoord;"
+        "varying vec4 v_clipPos;"
+        "uniform sampler2D s_texture0;"
+        "uniform sampler2D s_texture1;"
+        "uniform vec4 u_channelFlag;"
+        "uniform vec4 u_baseColor;"
+        "uniform vec2 u_mosaicParam;"
+        "void main()"
+        "{"
+        "vec2 texCoord = (ceil(v_screenCoord * u_mosaicParam) - vec2(0.5)) / u_mosaicParam;" // ピクセレート処理(セル中心をサンプル)
+        "vec4 col_formask = texture2D(s_texture0 , texCoord) * u_baseColor;"
+        "col_formask.a = 1.0;"
+        "vec4 clipMask = (1.0 - texture2D(s_texture1, v_clipPos.xy / v_clipPos.w)) * u_channelFlag;"
+        "float maskVal = clipMask.r + clipMask.g + clipMask.b + clipMask.a;"
+        "col_formask = col_formask * (1.0 - maskVal);"
+        "gl_FragColor = col_formask;"
+        "}";
 
 void CubismShader_OpenGLES2::ReleaseShaderProgram()
 {
@@ -539,10 +657,34 @@ void CubismShader_OpenGLES2::GenerateShaders()
             }
         }
     }
+
+    // モザイク用 (カスタム拡張): ソース埋め込みシェーダから生成
+    _shaderSets[ShaderNames_Mosaic]->ShaderProgram = LoadShaderProgram(VertShaderSrcMosaic, FragShaderSrcMosaic);
+    _shaderSets[ShaderNames_MosaicMasked]->ShaderProgram = LoadShaderProgram(VertShaderSrcMaskedMosaic, FragShaderSrcMaskMosaic);
+    _shaderSets[ShaderNames_MosaicMaskedInverted]->ShaderProgram = LoadShaderProgram(VertShaderSrcMaskedMosaic, FragShaderSrcMaskInvertedMosaic);
+
+    {
+        const MaskType mosaicMaskTypes[3] = { MaskType_None, MaskType_Masked, MaskType_MaskedInverted };
+        const csmInt32 mosaicShaderNames[3] = { ShaderNames_Mosaic, ShaderNames_MosaicMasked, ShaderNames_MosaicMaskedInverted };
+        for (csmInt32 i = 0; i < 3; ++i)
+        {
+            CubismShaderSet* shaderSet = _shaderSets[mosaicShaderNames[i]];
+            SetShaderSet(*shaderSet, mosaicMaskTypes[i]);
+            // モザイク専用ユニフォーム
+            shaderSet->UniformMosaicParamLocation = glGetUniformLocation(shaderSet->ShaderProgram, "u_mosaicParam");
+        }
+    }
 }
 
 void CubismShader_OpenGLES2::SetupShaderProgramForDrawable(CubismRenderer_OpenGLES2* renderer, const CubismModel& model, const csmInt32 index)
 {
+    // モザイク対象は専用のセットアップを行う (カスタム拡張)
+    if (model.IsMosaicDrawable(index))
+    {
+        SetupShaderProgramForMosaic(renderer, model, index);
+        return;
+    }
+
     // Blending
     csmInt32 SRC_COLOR;
     csmInt32 DST_COLOR;
@@ -661,6 +803,57 @@ void CubismShader_OpenGLES2::SetupShaderProgramForDrawable(CubismRenderer_OpenGL
     SetColorUniformVariables(renderer, model, index, shaderSet, baseColor, multiplyColor, screenColor);
 
     glBlendFuncSeparate(SRC_COLOR, DST_COLOR, SRC_ALPHA, DST_ALPHA);
+}
+
+void CubismShader_OpenGLES2::SetupShaderProgramForMosaic(CubismRenderer_OpenGLES2* renderer, const CubismModel& model, const csmInt32 index)
+{
+    // _shaderSets用のオフセット計算
+    const csmBool masked = renderer->GetClippingContextBufferForDrawable() != NULL;  // この描画オブジェクトはマスク対象か
+    const csmBool invertedMask = model.GetDrawableInvertedMask(index);
+
+    CubismShaderSet* shaderSet = _shaderSets[ShaderNames_Mosaic + (masked ? (invertedMask ? 2 : 1) : 0)];
+
+    glUseProgram(shaderSet->ShaderProgram);
+
+    // メッシュのテクスチャではなく画面キャプチャをテクスチャとして使用する
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, renderer->GetCaptureTexture());
+    glUniform1i(shaderSet->SamplerTexture0Location, 0);
+
+    // 頂点位置属性のみ設定 (テクスチャ座標はスクリーン座標から算出するため不要)
+    const csmFloat32* vertexArray = model.GetDrawableVertices(index);
+    glEnableVertexAttribArray(shaderSet->AttributePositionLocation);
+    glVertexAttribPointer(shaderSet->AttributePositionLocation, 2, GL_FLOAT, GL_FALSE, sizeof(csmFloat32) * 2, vertexArray);
+
+    if (masked)
+    {
+        glActiveTexture(GL_TEXTURE1);
+
+        // frameBufferに書かれたテクスチャ
+        GLuint tex = renderer->GetDrawableMaskBuffer(renderer->GetClippingContextBufferForDrawable()->_bufferIndex)->GetColorBuffer();
+
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glUniform1i(shaderSet->SamplerTexture1Location, 1);
+
+        // View座標をClippingContextの座標に変換するための行列を設定
+        glUniformMatrix4fv(shaderSet->UniformClipMatrixLocation, 1, 0, renderer->GetClippingContextBufferForDrawable()->_matrixForDraw.GetArray());
+
+        // 使用するカラーチャンネルを設定
+        SetColorChannelUniformVariables(shaderSet, renderer->GetClippingContextBufferForDrawable());
+    }
+
+    //座標変換
+    glUniformMatrix4fv(shaderSet->UniformMatrixLocation, 1, 0, renderer->GetMvpMatrix().GetArray());
+
+    // ベースカラー (不透明度を反映)
+    CubismRenderer::CubismTextureColor baseColor = renderer->GetModelColorWithOpacity(model.GetDrawableOpacity(index));
+    glUniform4f(shaderSet->UniformBaseColorLocation, baseColor.R, baseColor.G, baseColor.B, baseColor.A);
+
+    // モザイクのセル数 (画面サイズ / モザイクセルサイズ)
+    glUniform2f(shaderSet->UniformMosaicParamLocation, renderer->GetMosaicX(), renderer->GetMosaicY());
+
+    // 乗算済アルファ前提の通常ブレンド
+    glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 }
 
 void CubismShader_OpenGLES2::SetupShaderProgramForMask(CubismRenderer_OpenGLES2* renderer, const CubismModel& model, const csmInt32 index)

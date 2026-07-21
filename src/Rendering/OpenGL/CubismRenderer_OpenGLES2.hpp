@@ -30,6 +30,10 @@
 #include <OpenGLES/ES2/glext.h>
 #endif
 
+#ifdef CSM_TARGET_GLAD_ES2
+#include <glad/gles2.h>
+#endif
+
 #if defined(CSM_TARGET_WIN_GL) || defined(CSM_TARGET_LINUX_GL)
 #include <GL/glew.h>
 #include <GL/gl.h>
@@ -308,6 +312,22 @@ public:
      */
     CubismOffscreenRenderTarget_OpenGLES2* GetCurrentOffscreen() const;
 
+    /**
+     * @brief モザイク用の縦横サイズ指定
+     */
+    void SetMosaicParam(csmFloat32 x, csmFloat32 y) {
+        _mosaicX = x;
+        _mosaicY = y;
+    }
+
+    csmFloat32 GetMosaicX() const { return (csmFloat32)_renderWidth / _mosaicX; }
+    csmFloat32 GetMosaicY() const { return (csmFloat32)_renderHeight / _mosaicY; }
+
+    /**
+     * @brief モザイク描画で参照する画面キャプチャテクスチャを取得する
+     */
+    GLuint GetCaptureTexture() const { return _captureTexture; }
+
 protected:
     /**
      * @brief   コンストラクタ
@@ -514,6 +534,20 @@ private:
      */
     GLuint GetBindedTextureId(csmInt32 textureId);
 
+    /**
+     * @brief キャプチャ情報をクリア
+     */
+
+    void ClearCaptureTexture();
+
+    void CreateCaptureTexture();
+
+    /**
+     * @brief 画面を処理用にキャプチャしてテクスチャとして設定
+     */
+    void CaptureScreen();
+
+
 #ifdef CSM_TARGET_WIN_GL
     /**
      * @brief   Windows対応。OpenGL命令のバインドを行う。
@@ -556,6 +590,16 @@ private:
     CubismOffscreenRenderTarget_OpenGLES2* _currentOffscreen; ///< 現在のオフスクリーンのフレームバッファ
 
     GLint _modelRootFBO; ///< モデル描画のルートフレームバッファ
+
+    GLint _renderWidth; ///< レンダリングバッファのサイズ
+    GLint _renderHeight; ///< レンダリングバッファのサイズ
+
+    GLint _captureWidth;
+    GLint _captureHeight;
+    GLuint _captureTexture; ///< キャプチャ用テクスチャ
+
+    csmFloat32 _mosaicX; ///< モザイク用パラメータX
+    csmFloat32 _mosaicY; ///< モザイク用パラメータY
 };
 
 }}}}

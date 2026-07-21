@@ -14,6 +14,13 @@ CubismMotionManager::CubismMotionManager()
     , _reservePriority(0)
 { }
 
+CubismMotionManager::CubismMotionManager(const CubismMotionManager &orig)
+    : CubismMotionQueueManager(orig)
+    , _currentPriority(orig._currentPriority)
+    , _reservePriority(orig._reservePriority)
+{
+}
+
 CubismMotionManager::~CubismMotionManager()
 { }
 

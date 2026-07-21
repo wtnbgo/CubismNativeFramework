@@ -31,6 +31,11 @@ public:
     CubismMotionQueueEntry();
 
     /**
+     * Copy constructor
+     */
+    CubismMotionQueueEntry(const CubismMotionQueueEntry &orig);
+
+    /**
      * Destructor
      */
     virtual ~CubismMotionQueueEntry();
@@ -185,6 +190,42 @@ public:
     csmFloat32     GetFadeOutSeconds();
 
     ACubismMotion* GetCubismMotion();
+
+    // ------------------------------------------------------------------
+    // カスタム拡張: モーション再生状態の複製・直接操作用
+    // ------------------------------------------------------------------
+
+    void CopyEntry(const CubismMotionQueueEntry *entry) {
+        _autoDelete = entry->_autoDelete;
+        _motion     = entry->_motion;
+        _available = entry->_available;
+        _finished  = entry->_finished;
+        _started   = entry->_started;
+        _startTimeSeconds = entry->_startTimeSeconds;
+        _fadeInStartTimeSeconds = entry->_fadeInStartTimeSeconds;
+        _endTimeSeconds = entry->_endTimeSeconds;
+        _stateTimeSeconds = entry->_stateTimeSeconds;
+        _stateWeight = entry->_stateWeight;
+        _lastEventCheckSeconds = entry->_lastEventCheckSeconds;
+        _fadeOutSeconds = entry->_fadeOutSeconds;
+        _IsTriggeredFadeOut = entry->_IsTriggeredFadeOut;
+    }
+
+    csmFloat32 GetFadeOutTime() {
+        if (_motion) {
+            return _motion->GetFadeOutTime();
+        }
+        return 0;
+    }
+
+    void StartMotion(ACubismMotion* motion) {
+        _autoDelete = false;
+        _motion = motion;
+    }
+
+    ACubismMotion* GetMotion() {
+        return _motion;
+    }
 
 private:
     csmBool         _autoDelete;

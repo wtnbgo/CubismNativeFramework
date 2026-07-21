@@ -64,6 +64,7 @@ public:
 
             ZEnable = D3DZB_FALSE;
             ZFunc = D3DCMP_NEVER;
+            AFunc = D3DCMP_ALWAYS;
 
             CullModeFaceMode = D3DCULL_NONE;
 
@@ -115,6 +116,7 @@ public:
         // State_ZEnable
         D3DZBUFFERTYPE ZEnable;
         D3DCMPFUNC ZFunc;
+        D3DCMPFUNC AFunc;
 
         // State_CullMode
         D3DCULL CullModeFaceMode; // 消す面を指定 CWだと時計回りが消える
@@ -192,7 +194,7 @@ public:
      * @param   device[in]     描画デバイス
      * @param   force[in]       trueの場合は今の設定が何であろうと強制設定
      */
-    void SetZEnable(LPDIRECT3DDEVICE9 device, D3DZBUFFERTYPE enable, D3DCMPFUNC zfunc, csmBool force = false);
+    void SetZEnable(LPDIRECT3DDEVICE9 device, D3DZBUFFERTYPE enable, D3DCMPFUNC zfunc, D3DCMPFUNC afunc, csmBool force = false);
 
     /**
      * @brief   カリングモードセット

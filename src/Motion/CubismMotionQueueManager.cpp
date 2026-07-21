@@ -20,6 +20,23 @@ CubismMotionQueueManager::CubismMotionQueueManager()
     , _eventCustomData(NULL)
 {}
 
+/**
+ * コピーコンストラクタ
+ */
+CubismMotionQueueManager::CubismMotionQueueManager(const CubismMotionQueueManager &orig)
+    : _userTimeSeconds(orig._userTimeSeconds)
+    , _eventCallback(orig._eventCallback)
+    , _eventCustomData(orig._eventCustomData)
+{
+    for (csmUint32 i = 0; i < orig._motions.GetSize(); ++i) {
+        CubismMotionQueueEntry *entry = orig._motions[i];
+        if (entry) {
+            CubismMotionQueueEntry *motionQueueEntry = CSM_NEW CubismMotionQueueEntry(*entry);
+            _motions.PushBack(motionQueueEntry, false);
+        }
+    }
+}
+
 CubismMotionQueueManager::~CubismMotionQueueManager()
 {
     for (csmUint32 i = 0; i < _motions.GetSize(); ++i)

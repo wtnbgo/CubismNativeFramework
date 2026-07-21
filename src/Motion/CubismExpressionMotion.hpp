@@ -80,6 +80,15 @@ public:
     static const csmFloat32 DefaultAdditiveValue;
     static const csmFloat32 DefaultMultiplyValue;
 
+    // パラメータの外部からの参照用
+    template<class tFunctor>
+    void ForeachParameters(tFunctor iFunctor) {
+        for (csmUint32 i = 0; i < _parameters.GetSize(); ++i)
+        {
+            iFunctor(_parameters[i]);
+        }
+    }
+
 protected:
     CubismExpressionMotion();
 

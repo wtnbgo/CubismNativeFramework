@@ -23,11 +23,23 @@ struct CubismMotionData;
 class CubismMotion : public ACubismMotion
 {
 public:
+    friend class CubismFixMotion;
+
+    /**
+     * @brief パラメータ反映の計算方式
+     */
+    enum MotionBlendType
+    {
+        MotionBlendType_Main = 0,  ///< 上書き
+        MotionBlendType_Diff = 1,  ///< 差分
+    };
+
     /**
      * Enumerator for version control of Motion Behavior
         For details, see the SDK Manual.
      */
-    enum MotionBehavior
+
+     enum MotionBehavior
     {
         MotionBehavior_V1,
         MotionBehavior_V2,
@@ -44,7 +56,7 @@ public:
      *
      * @return created instance
      */
-    static CubismMotion* Create(const csmByte* buffer, csmSizeInt size, FinishedMotionCallback onFinishedMotionHandler = NULL, BeganMotionCallback onBeganMotionHandler = NULL, csmBool shouldCheckMotionConsistency = false);
+    static CubismMotion* Create(const csmByte* buffer, csmSizeInt size, FinishedMotionCallback onFinishedMotionHandler = NULL, BeganMotionCallback onBeganMotionHandler = NULL, csmBool shouldCheckMotionConsistency = false, MotionBlendType blend = MotionBlendType_Main);
 
     /**
      * Updates the model parameters.
@@ -167,6 +179,10 @@ public:
 protected:
     csmFloat32 GetModelOpacityValue() const;
 
+    MotionBlendType GetBlendType() const {
+        return _blend; ///< パラメータ合成指定
+    }
+
 private:
     CubismMotion();
 
@@ -194,6 +210,8 @@ private:
     CubismIdHandle _modelCurveIdOpacity;
 
     csmFloat32 _modelOpacity;
+
+    MotionBlendType _blend; ///< パラメータ合成指定
 };
 
 }}}

@@ -25,6 +25,11 @@ public:
     CubismMotionManager();
 
     /**
+     * Copy constructor.
+     */
+    CubismMotionManager(const CubismMotionManager &orig);
+
+    /**
      * Destructor
      */
     virtual ~CubismMotionManager();

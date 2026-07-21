@@ -70,7 +70,7 @@ void CubismRenderState_D3D9::Restore(LPDIRECT3DDEVICE9 device)
         }
         if (_pushed[i]._valid[State_ZEnable] && !isSet[State_ZEnable])
         {
-            SetZEnable(device, current.ZEnable, current.ZFunc, true);
+            SetZEnable(device, current.ZEnable, current.ZFunc, current.AFunc, true);
             isSet[State_ZEnable] = true;
         }
         if (_pushed[i]._valid[State_CullMode] && !isSet[State_CullMode])
@@ -174,17 +174,19 @@ void CubismRenderState_D3D9::SetColorMask(LPDIRECT3DDEVICE9 device, DWORD mask, 
     _stored._valid[State_ColorMask] = true;
 }
 
-void CubismRenderState_D3D9::SetZEnable(LPDIRECT3DDEVICE9 device, D3DZBUFFERTYPE enable, D3DCMPFUNC zfunc, csmBool force)
+void CubismRenderState_D3D9::SetZEnable(LPDIRECT3DDEVICE9 device, D3DZBUFFERTYPE enable, D3DCMPFUNC zfunc, D3DCMPFUNC afunc, csmBool force)
 {
     if (!_stored._valid[State_ZEnable] || force ||
-        _stored.ZEnable != enable || _stored.ZFunc != zfunc)
+        _stored.ZEnable != enable || _stored.ZFunc != zfunc || _stored.AFunc != afunc)
     {
         device->SetRenderState(D3DRS_ZENABLE, enable);
         device->SetRenderState(D3DRS_ZFUNC, zfunc);
+        device->SetRenderState(D3DRS_ALPHAFUNC, afunc);
     }
 
     _stored.ZEnable = enable;
     _stored.ZFunc = zfunc;
+    _stored.AFunc = afunc;
 
     _stored._valid[State_ZEnable] = true;
 }
@@ -289,7 +291,8 @@ void CubismRenderState_D3D9::SaveCurrentNativeState(LPDIRECT3DDEVICE9 device)
 // ZEnable
     device->GetRenderState(D3DRS_ZENABLE, &setting[0]);
     device->GetRenderState(D3DRS_ZFUNC, &setting[1]);
-    SetZEnable(device, static_cast<D3DZBUFFERTYPE>(setting[0]), static_cast<D3DCMPFUNC>(setting[1]), true);
+    device->GetRenderState(D3DRS_ALPHAFUNC, &setting[2]);
+    SetZEnable(device, static_cast<D3DZBUFFERTYPE>(setting[0]), static_cast<D3DCMPFUNC>(setting[1]), static_cast<D3DCMPFUNC>(setting[2]), true);
 
 // Cull
     device->GetRenderState(D3DRS_CULLMODE, &setting[0]);

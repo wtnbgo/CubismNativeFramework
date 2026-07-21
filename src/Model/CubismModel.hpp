@@ -395,6 +395,13 @@ public:
      */
     CubismIdHandle GetParameterId(csmUint32 parameterIndex);
 
+    /*
+     * Returns the Name of the Part
+     *
+     * @return Name of the Part
+     */
+    const csmChar *GetPartName(csmUint32 partIndex) const;
+
     /**
      * Returns the number of parameters.
      *
@@ -410,6 +417,13 @@ public:
      * @return Parameter type
      */
     Core::csmParameterType GetParameterType(csmUint32 parameterIndex) const;
+
+    /*
+     * Returns the name of the parameter.
+     *       
+     * @return Name of the parameter
+     */
+    const csmChar *GetParameterName(csmUint32 parameterIndex) const;
 
     /**
      * Returns the maximum value of the parameter.
@@ -1074,6 +1088,30 @@ public:
      */
     CubismModel& operator=(const CubismModel&) = delete;
 
+    /**
+     * @brief モザイク対象パーツの登録
+     * @param id 対象ArtMeshのId
+     */
+    void EntryMosaicArtMesh(CubismIdHandle id);
+
+    /**
+     * @brief モザイクの使用状態
+     *
+     * モザイクを使用しているかどうか？
+     * @retval  true    モザイクを使用している
+     * @retval  false   モザイクを使用していない
+     */
+    csmBool     IsUsingMosaic() const;
+
+    /**
+     * @brief 指定Drawableがモザイク対象かどうか
+     *
+     * @param[in]   drawableIndex  検証したいDrawableのインデックス
+     * @retval  true    モザイク対象
+     * @retval  false   モザイク対象でない
+     */
+    csmBool     IsMosaicDrawable(csmInt32 drawableIndex) const;
+
 protected:
     CubismModel(Core::csmModel* model);
 
@@ -1114,6 +1152,8 @@ protected:
     csmBool _isOverriddenParameterRepeat;
     csmBool _isOverriddenCullings;
     csmBool _isBlendModeEnabled;
+
+    csmMap<csmInt32, csmBool> _mosaicDrawables; ///< モザイク対象DrawAble
 };
 
 }}}

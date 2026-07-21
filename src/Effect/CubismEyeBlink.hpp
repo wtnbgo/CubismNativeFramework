@@ -76,6 +76,8 @@ public:
      */
     void            SetParameterIds(const csmVector<CubismIdHandle>& parameterIds);
 
+    void            AddParameterId(const CubismIdHandle parameterId);
+
     /**
      * Returns the collection of parameter IDs to apply blinking.
      *

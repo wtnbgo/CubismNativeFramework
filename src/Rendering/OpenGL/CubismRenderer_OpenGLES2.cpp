@@ -12,8 +12,50 @@
 #include "Type/csmVectorSort.hpp"
 #include "Model/CubismModel.hpp"
 
+#include <cstdlib>
+#include <memory>
+
 #ifdef CSM_TARGET_WIN_GL
 #include <Windows.h>
+#endif
+
+#define CSM_FRAGMENT_SHADER_FP_PRECISION_HIGH "highp"
+#define CSM_FRAGMENT_SHADER_FP_PRECISION_MID "mediump"
+#define CSM_FRAGMENT_SHADER_FP_PRECISION_LOW "lowp"
+
+#define CSM_FRAGMENT_SHADER_FP_PRECISION CSM_FRAGMENT_SHADER_FP_PRECISION_HIGH
+
+const char *GLErrorString(GLenum error_code)
+{
+    switch (error_code) {
+	case GL_NO_ERROR: return "GL_NO_ERROR";
+    case GL_INVALID_ENUM: return "GL_INVALID_ENUM";
+    case GL_INVALID_VALUE: return "GL_INVALID_VALUE";
+    case GL_INVALID_OPERATION: return "GL_INVALID_OPERATION";
+//    case GL_STACK_OVERFLOW: return "GL_STACK_OVERFLOW";
+//    case GL_STACK_UNDERFLOW: return "GL_STACK_UNDERFLOW";
+    case GL_OUT_OF_MEMORY: return "GL_OUT_OF_MEMORY";
+//    case GL_TABLE_TOO_LARGE: return "GL_TABLE_TOO_LARGE";
+    case GL_INVALID_FRAMEBUFFER_OPERATION: return "GL_INVALID_FRAMEBUFFER_OPERATION";
+    }
+    return "UNKNOWN_ERROR";
+}
+
+bool _CheckGLError(const char *file, const int lineno, const char* funcname="")
+{
+    bool ret = true;
+	GLenum error_code;
+    while ((error_code = glGetError()) != GL_NO_ERROR ) {
+        CubismLogError("GL Error:%04X:%s %s:%04d:%s", error_code, GLErrorString(error_code), file, lineno, funcname);
+    	ret = false;
+    }
+    return ret;
+}
+
+#ifndef NDEBUG
+#define CheckGLError(funcname) _CheckGLError(__FILE__, __LINE__, funcname)
+#else
+#define CheckGLError(funcname) (1)
 #endif
 
 //------------ LIVE2D NAMESPACE ------------
@@ -486,6 +528,13 @@ CubismRenderer_OpenGLES2::CubismRenderer_OpenGLES2(csmUint32 width, csmUint32 he
     , _clippingContextBufferForMask(NULL)
     , _clippingContextBufferForDrawable(NULL)
     , _clippingContextBufferForOffscreen(NULL)
+    , _renderWidth(0)
+    , _renderHeight(0)
+    , _captureWidth(0)
+    , _captureHeight(0)
+    , _captureTexture(0)
+    , _mosaicX(16)
+    , _mosaicY(16)
 {
     // テクスチャ対応マップの容量を確保しておく.
     _textures.PrepareCapacity(32, true);
@@ -493,6 +542,7 @@ CubismRenderer_OpenGLES2::CubismRenderer_OpenGLES2(csmUint32 width, csmUint32 he
 
 CubismRenderer_OpenGLES2::~CubismRenderer_OpenGLES2()
 {
+    ClearCaptureTexture();
     CSM_DELETE_SELF(CubismClippingManager_OpenGLES2, _drawableClippingManager);
     CSM_DELETE_SELF(CubismClippingManager_OpenGLES2, _offscreenClippingManager);
 
@@ -718,6 +768,9 @@ void CubismRenderer_OpenGLES2::PreDraw()
 
 void CubismRenderer_OpenGLES2::DoDrawModel()
 {
+    // 描画開始前に残っているエラーを検出 (レンダラ外起因の切り分け用)
+    CheckGLError("DoDrawModel:enter");
+
     GLint lastFBO;
     GLint lastViewport[4];
 
@@ -725,6 +778,15 @@ void CubismRenderer_OpenGLES2::DoDrawModel()
     // モデル描画直前のFBOとビューポートを保存
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &lastFBO);
     glGetIntegerv(GL_VIEWPORT, lastViewport);
+
+    // モザイク用: 描画先サイズを保持し、必要ならキャプチャテクスチャを準備する
+    _renderWidth  = lastViewport[2];
+    _renderHeight = lastViewport[3];
+
+    if (GetModel()->IsUsingMosaic())
+    {
+        CreateCaptureTexture();
+    }
 
     //------------ クリッピングマスク・バッファ前処理方式の場合 ------------
     if (_drawableClippingManager != NULL)
@@ -779,6 +841,8 @@ void CubismRenderer_OpenGLES2::DoDrawModel()
 
     // 上記クリッピング処理内でも一度PreDrawを呼ぶので注意!!
     PreDraw();
+
+    CheckGLError("DoDrawModel:preDraw");
 
     // モデルの描画順に従って描画する
     DrawObjectLoop(lastFBO, lastViewport);
@@ -921,10 +985,18 @@ void CubismRenderer_OpenGLES2::DrawDrawable(csmInt32 drawableIndex)
         }
     }
 
+    CheckGLError("DrawDrawable:maskPass");
+
     // クリッピングマスクをセットする
     SetClippingContextBufferForDrawable(clipContext);
 
     IsCulling(GetModel()->GetDrawableCulling(drawableIndex) != 0);
+
+    // モザイク対象の場合は直前の描画結果をキャプチャする
+    if (GetModel()->IsMosaicDrawable(drawableIndex))
+    {
+        CaptureScreen();
+    }
 
     DrawMeshOpenGL(*GetModel(), drawableIndex);
 }
@@ -1142,9 +1214,11 @@ void CubismRenderer_OpenGLES2::DrawMeshOpenGL(const CubismModel& model, const cs
     if (IsGeneratingMask())  // マスク生成時
     {
         CubismShader_OpenGLES2::GetInstance()->SetupShaderProgramForMask(this, model, index);
+        CheckGLError("SetupShaderProgramForMask");
     }
     else{
         CubismShader_OpenGLES2::GetInstance()->SetupShaderProgramForDrawable(this, model, index);
+        CheckGLError(model.IsMosaicDrawable(index) ? "SetupShaderProgramForMosaic" : "SetupShaderProgramForDrawable");
     }
 
     // ポリゴンメッシュを描画する
@@ -1155,6 +1229,7 @@ void CubismRenderer_OpenGLES2::DrawMeshOpenGL(const CubismModel& model, const cs
         csmInt32 indexCount = model.GetDrawableVertexIndexCount(index);
         csmUint16* indexArray = const_cast<csmUint16*>(model.GetDrawableVertexIndices(index));
         glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_SHORT, indexArray);
+        CheckGLError("DrawMeshOpenGL:glDrawElements");
     }
 
     // 後処理
@@ -1386,6 +1461,69 @@ void CubismRenderer_OpenGLES2::SetClippingContextBufferForMask(CubismClippingCon
 {
     _clippingContextBufferForMask = clip;
 }
+
+void CubismRenderer_OpenGLES2::ClearCaptureTexture()
+{
+    if (_captureTexture) {
+        glDeleteTextures( 1, &_captureTexture );
+        CheckGLError("glDeleteTexture");
+        _captureTexture = 0;
+        _captureWidth = 0;
+        _captureHeight = 0;
+    }
+}
+
+void CubismRenderer_OpenGLES2::CreateCaptureTexture()
+{
+    // captureTexture 初期化
+    if (!_captureTexture || _captureWidth != _renderWidth || _captureHeight != _renderHeight) {
+
+        //CubismLogInfo("CreateCaptureTexture:%d,%d", _renderWidth, _renderHeight);
+
+        glActiveTexture(GL_TEXTURE0);
+        CheckGLError("glActiveTexture");
+
+        ClearCaptureTexture();
+        _captureWidth  = _renderWidth;
+        _captureHeight = _renderHeight;
+
+        glGenTextures(1, &_captureTexture);
+        CheckGLError("glGenTexture");
+        if (_captureTexture) {
+            glBindTexture(GL_TEXTURE_2D, _captureTexture);
+            CheckGLError("glBindTexture");
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, _captureWidth, _captureHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+            CheckGLError("glTexImage2D");
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            CheckGLError("glBindTexture");
+        }
+    }
+}
+
+/**
+ * @brief 画面を処理用にキャプチャする
+ *
+ */
+void CubismRenderer_OpenGLES2::CaptureScreen()
+{
+    if (_captureTexture) {
+        glActiveTexture(GL_TEXTURE0);
+        CheckGLError("glActivateTexture");
+        glBindTexture(GL_TEXTURE_2D, _captureTexture);
+        CheckGLError("glBindTexture");
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, _renderWidth, _renderHeight);
+        CheckGLError("glCopyTexSubImage2D");
+        glBindTexture(GL_TEXTURE_2D, 0);
+        CheckGLError("glBindTexture");
+    } else {
+        CubismLogError("no capture screen");
+    }
+}
+
 
 CubismClippingContext_OpenGLES2* CubismRenderer_OpenGLES2::GetClippingContextBufferForMask() const
 {

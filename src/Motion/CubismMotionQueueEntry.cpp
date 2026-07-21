@@ -29,6 +29,24 @@ CubismMotionQueueEntry::CubismMotionQueueEntry()
     this->_motionQueueEntryHandle = this;
 }
 
+CubismMotionQueueEntry::CubismMotionQueueEntry(const CubismMotionQueueEntry &orig)
+    : _autoDelete(orig._autoDelete)
+    , _motion(orig._motion)
+    , _available(orig._available)
+    , _finished(orig._finished)
+    , _started(orig._started)
+    , _startTimeSeconds(orig._startTimeSeconds)
+    , _fadeInStartTimeSeconds(orig._fadeInStartTimeSeconds)
+    , _endTimeSeconds(orig._endTimeSeconds)
+    , _stateTimeSeconds(orig._stateTimeSeconds)
+    , _stateWeight(orig._stateWeight)
+    , _lastEventCheckSeconds(orig._lastEventCheckSeconds)
+    , _motionQueueEntryHandle(orig._motionQueueEntryHandle)
+    , _fadeOutSeconds(0.0f)
+    , _IsTriggeredFadeOut(false)
+{
+}
+
 CubismMotionQueueEntry::~CubismMotionQueueEntry()
 {
     if (_autoDelete && _motion)

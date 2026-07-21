@@ -49,7 +49,11 @@ void ACubismMotion::UpdateParameters(CubismModel* model, CubismMotionQueueEntry*
     csmFloat32 fadeWeight = UpdateFadeWeight(motionQueueEntry, userTimeSeconds);
 
     //---- 全てのパラメータIDをループする ----
-    DoUpdateParameters(model, userTimeSeconds, fadeWeight, motionQueueEntry);
+    // カスタム拡張: model に NULL を渡すと再生状態だけを進めてパラメータ反映をスキップする
+    // (MotionGroupInfo::Sync のエントリ強制開始で使用)
+    if (model) {
+        DoUpdateParameters(model, userTimeSeconds, fadeWeight, motionQueueEntry);
+    }
 
     //後処理
     //終了時刻を過ぎたら終了フラグを立てる（CubismMotionQueueManager）
@@ -111,6 +115,13 @@ csmFloat32 ACubismMotion::UpdateFadeWeight(CubismMotionQueueEntry* motionQueueEn
     motionQueueEntry->SetState(userTimeSeconds, fadeWeight);
 
     CSM_ASSERT(0.0f <= fadeWeight && fadeWeight <= 1.0f);
+
+    //後処理
+    //終了時刻を過ぎたら終了フラグを立てる（CubismMotionQueueManager）
+    if ((motionQueueEntry->GetEndTime() > 0) && (motionQueueEntry->GetEndTime() < userTimeSeconds))
+    {
+        motionQueueEntry->IsFinished(true);      //終了
+    }
 
     return fadeWeight;
 }

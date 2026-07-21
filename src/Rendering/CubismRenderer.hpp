@@ -46,6 +46,7 @@ public:
         CubismBlendMode_Multiplicative = 2,  ///< 乗算
         CubismBlendMode_Mask = 3,            ///< マスク
         CubismBlendMode_Copy = 4,            ///< コピー
+        CubismBlendMode_Mosaic = 5,          ///< モザイク
     };
 
     /**

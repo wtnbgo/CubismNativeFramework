@@ -154,6 +154,16 @@ Core::csmParameterType CubismModel::GetParameterType(csmUint32 parameterIndex) c
     return Core::csmGetParameterTypes(_model)[parameterIndex];
 }
 
+const csmChar *CubismModel::GetParameterName(csmUint32 parameterIndex) const
+{
+    const csmInt32  parameterCount = Core::csmGetParameterCount(_model);
+    if (parameterIndex < parameterCount) {
+        const csmChar** parameterIds = Core::csmGetParameterIds(_model);
+        return parameterIds[parameterIndex];
+    }
+    return NULL;
+}
+
 csmFloat32 CubismModel::GetParameterDefaultValue(csmUint32 parameterIndex) const
 {
     return Core::csmGetParameterDefaultValues(_model)[parameterIndex];
@@ -661,6 +671,16 @@ csmInt32 CubismModel::GetPartCount() const
     return partCount;
 }
 
+const csmChar *CubismModel::GetPartName(csmUint32 partIndex) const
+{
+    const csmInt32  partCount = Core::csmGetPartCount(_model);
+    if (partIndex < partCount) {
+        const csmChar** partIds = Core::csmGetPartIds(_model);
+        return partIds[partIndex];
+    }
+    return NULL;
+}
+
 const csmInt32* CubismModel::GetPartParentPartIndices() const
 {
     const csmInt32* partIndices = Core::csmGetPartParentPartIndices(_model);
@@ -818,6 +838,11 @@ csmBlendMode CubismModel::GetDrawableBlendModeType(csmInt32 drawableIndex) const
     blendMode.SetBlendMode(blendModes[drawableIndex]);
 
     return blendMode;
+}
+
+csmBool CubismModel::IsMosaicDrawable(csmInt32 drawableIndex) const
+{
+    return _mosaicDrawables.IsExist(drawableIndex);
 }
 
 csmBlendMode CubismModel::GetOffscreenBlendModeType(csmInt32 offscreenIndex) const
@@ -1117,6 +1142,31 @@ csmBool CubismModel::IsUsingMaskingForOffscreen() const
     }
 
     return false;
+}
+
+/**
+ * @brief モザイク対象パーツの登録
+ * @param id 対象ArtMeshのId
+ */
+void
+CubismModel::EntryMosaicArtMesh(CubismIdHandle id)
+{
+    csmInt32 idx = GetDrawableIndex(id);
+    if (idx >=0 ) {
+        _mosaicDrawables[idx] = true;
+    }
+}
+
+/**
+ * @brief モザイクの使用状態
+ *
+ * モザイクを使用しているかどうか？
+ * @retval  true    モザイクを使用している
+ * @retval  false   モザイクを使用していない
+ */
+csmBool CubismModel::IsUsingMosaic() const
+{
+    return _mosaicDrawables.GetSize() > 0;
 }
 
 }}}

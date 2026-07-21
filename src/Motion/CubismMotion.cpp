@@ -286,7 +286,7 @@ CubismMotion::~CubismMotion()
     }
 }
 
-CubismMotion* CubismMotion::Create(const csmByte* buffer, csmSizeInt size, FinishedMotionCallback onFinishedMotionHandler, BeganMotionCallback onBeganMotionHandler, csmBool shouldCheckMotionConsistency)
+CubismMotion* CubismMotion::Create(const csmByte* buffer, csmSizeInt size, FinishedMotionCallback onFinishedMotionHandler, BeganMotionCallback onBeganMotionHandler, csmBool shouldCheckMotionConsistency, MotionBlendType blend)
 {
     CubismMotion* ret = CSM_NEW CubismMotion();
 
@@ -297,6 +297,7 @@ CubismMotion* CubismMotion::Create(const csmByte* buffer, csmSizeInt size, Finis
         ret->_loopDurationSeconds = ret->_motionData->Duration;
         ret->_onFinishedMotion = onFinishedMotionHandler;
         ret->_onBeganMotion = onBeganMotionHandler;
+        ret->_blend = blend;
     }
     else
     {
@@ -397,26 +398,34 @@ void CubismMotion::DoUpdateParameters(CubismModel* model, csmFloat32 userTimeSec
 
     csmVector<CubismMotionCurve>& curves = _motionData->Curves;
 
-    // Evaluate model curves.
-    for (c = 0; c < _motionData->CurveCount && curves[c].Type == CubismMotionCurveTarget_Model; ++c)
-    {
-        // Evaluate curve and call handler.
-        value = EvaluateCurve(_motionData, c, time, isCorrection, duration);
+    if (_blend == MotionBlendType_Main) {
 
-        if (curves[c].Id == _modelCurveIdEyeBlink)
+        // Evaluate model curves.
+        for (c = 0; c < _motionData->CurveCount && curves[c].Type == CubismMotionCurveTarget_Model; ++c)
         {
-            eyeBlinkValue = value;
-        }
-        else if (curves[c].Id == _modelCurveIdLipSync)
-        {
-            lipSyncValue = value;
-        }
-        else if (curves[c].Id == _modelCurveIdOpacity)
-        {
-            _modelOpacity = value;
+            // Evaluate curve and call handler.
+            value = EvaluateCurve(_motionData, c, time, isCorrection, duration);
 
-            // ------ 不透明度の値が存在すれば反映する ------
-            model->SetModelOpacity(GetModelOpacityValue());
+            if (curves[c].Id == _modelCurveIdEyeBlink)
+            {
+                eyeBlinkValue = value;
+            }
+            else if (curves[c].Id == _modelCurveIdLipSync)
+            {
+                lipSyncValue = value;
+            }
+            else if (curves[c].Id == _modelCurveIdOpacity)
+            {
+                _modelOpacity = value;
+
+                // ------ 不透明度の値が存在すれば反映する ------
+                model->SetModelOpacity(GetModelOpacityValue());
+            }
+        }
+
+    } else {
+
+        for (c = 0; c < _motionData->CurveCount && curves[c].Type == CubismMotionCurveTarget_Model; ++c) {
         }
     }
 
@@ -435,35 +444,71 @@ void CubismMotion::DoUpdateParameters(CubismModel* model, csmFloat32 userTimeSec
             continue;
         }
 
-        const csmFloat32 sourceValue = model->GetParameterValue(parameterIndex);
+        csmFloat32 sourceValue = 0;
 
-        // Evaluate curve and apply value.
-        value = EvaluateCurve(_motionData, c, time, isCorrection, duration);
+        if (_blend == MotionBlendType_Main) {
 
-        if (eyeBlinkValue != FLT_MAX)
-        {
+            sourceValue = model->GetParameterValue(parameterIndex);
+
+            // Evaluate curve and apply value.
+            value = EvaluateCurve(_motionData, c, time, isCorrection, duration);
+
+            if (eyeBlinkValue != FLT_MAX)
+            {
+                for (csmUint32 i = 0; i < _eyeBlinkParameterIds.GetSize() && i < MaxTargetSize; ++i)
+                {
+                    if (_eyeBlinkParameterIds[i] == curves[c].Id)
+                    {
+                        value *= eyeBlinkValue;
+                        eyeBlinkFlags |= 1ULL << i;
+                        break;
+                    }
+                }
+            }
+
+            if (lipSyncValue != FLT_MAX)
+            {
+                for (csmUint32 i = 0; i < _lipSyncParameterIds.GetSize() && i < MaxTargetSize; ++i)
+                {
+                    if (_lipSyncParameterIds[i] == curves[c].Id)
+                    {
+                        value += lipSyncValue;
+                        lipSyncFlags |= 1ULL << i;
+                        break;
+                    }
+                }
+            }
+
+        } else {
+
+            // 差分モーションの場合は目ぱち/口ぱく関連パラメータをスルー
+            bool cont = false;
+
             for (csmUint32 i = 0; i < _eyeBlinkParameterIds.GetSize() && i < MaxTargetSize; ++i)
             {
                 if (_eyeBlinkParameterIds[i] == curves[c].Id)
                 {
-                    value *= eyeBlinkValue;
-                    eyeBlinkFlags |= 1ULL << i;
+                    cont = true;
                     break;
                 }
             }
-        }
 
-        if (lipSyncValue != FLT_MAX)
-        {
             for (csmUint32 i = 0; i < _lipSyncParameterIds.GetSize() && i < MaxTargetSize; ++i)
             {
                 if (_lipSyncParameterIds[i] == curves[c].Id)
                 {
-                    value += lipSyncValue;
-                    lipSyncFlags |= 1ULL << i;
+                    cont = true;
                     break;
                 }
             }
+
+            // 差分モーションでは目ぱち/口ぱくをスルー
+            if (cont) {
+                continue;
+            }
+
+            // Evaluate curve and apply value.
+            value = EvaluateCurve(_motionData, c, time, isCorrection, duration);
         }
 
         // 互換性のためリピートのみ処理する
@@ -513,10 +558,16 @@ void CubismMotion::DoUpdateParameters(CubismModel* model, csmFloat32 userTimeSec
             v = sourceValue + (value - sourceValue) * paramWeight;
         }
 
-        model->SetParameterValue(parameterIndex, v);
+        if (_blend == MotionBlendType_Main) {
+            model->SetParameterValue(parameterIndex, v);
+        } else {
+            model->AddParameterValue(parameterIndex, v);
+        }
     }
 
-    {
+    // 目ぱち口ぱく処理はメインモーションのみ
+    if (_blend == MotionBlendType_Main) {
+
         if (eyeBlinkValue != FLT_MAX)
         {
             for (csmUint32 i = 0; i < _eyeBlinkParameterIds.GetSize() && i < MaxTargetSize; ++i)
@@ -538,7 +589,7 @@ void CubismMotion::DoUpdateParameters(CubismModel* model, csmFloat32 userTimeSec
         {
             for (csmUint32 i = 0; i < _lipSyncParameterIds.GetSize() && i < MaxTargetSize; ++i)
             {
-                const csmFloat32 sourceValue = model->GetParameterValue(_lipSyncParameterIds[i]);
+                const csmFloat32 sourceValue = _blend == MotionBlendType_Main ? model->GetParameterValue(_lipSyncParameterIds[i]) : 0;
                 //モーションでの上書きがあった時にはリップシンクは適用しない
                 if ((lipSyncFlags >> i) & 0x01)
                 {
@@ -566,7 +617,11 @@ void CubismMotion::DoUpdateParameters(CubismModel* model, csmFloat32 userTimeSec
         // Evaluate curve and apply value.
         value = EvaluateCurve(_motionData, c, time, isCorrection, duration);
 
-        model->SetParameterValue(parameterIndex, value);
+        if (_blend == MotionBlendType_Main) {
+            model->SetParameterValue(parameterIndex, value);
+        } else {
+            model->AddParameterValue(parameterIndex, value);
+        }
     }
 
     if (timeOffsetSeconds >= duration)
