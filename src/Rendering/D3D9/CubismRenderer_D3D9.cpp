@@ -331,7 +331,8 @@ void CubismRenderer_D3D9::SetDefaultRenderState(csmUint32 width, csmUint32 heigh
     // Zは無効 描画順で制御
     _deviceInfo->GetRenderState()->SetZEnable(_device,
         D3DZB_FALSE,
-        D3DCMP_LESS);
+        D3DCMP_LESS,
+        D3DCMP_ALWAYS);
 
     // ビューポート
     _deviceInfo->GetRenderState()->SetViewport(_device,
