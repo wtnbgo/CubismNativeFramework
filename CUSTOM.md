@@ -121,6 +121,21 @@ Live2D 公式からの変更点の一覧。公式 R5 同期点 (c5cc765) との 
 - **NDEBUG (Release) では無効化**されるため製品版に影響なし
 - Debug ビルドのログで GL エラーの発生箇所ラベルを特定できる
 
+## 12. メッシュ出力レンダラ (Rendering/Mesh)
+
+**目的**: グラフィックス API を持たない描画先 (別のエンジンの 2D メッシュ描画口など) へ渡せるようにする
+
+- `CubismRenderer_Mesh` は描画しない。描画順にそろえた «メッシュ (頂点・UV・頂点色・インデックス) +
+  テクスチャ + 合成モード + マスク» の列 (`CubismMeshDrawList`) を作り、`ICubismMeshSink::DrawMeshList` へ渡す
+- テクスチャは `BindTexture(no, void*)` で登録した値をそのまま列に入れる (中身は受け取り側が持つ)
+- マスクはステンシル前提の 2 値: `MaskBegin` (空にする) → `MaskShape` (形。白・不透明の頂点) → `Draw` の
+  `Mask_Inside` / `Mask_Outside`。同じマスクが続くときは作り直さない
+- 5.3 以降のオフスクリーンは使わない。オフスクリーンの不透明度は子へ掛け、子が Normal / Over なら一番近い
+  オフスクリーンの合成モードを子へ移す。合成モードは種類をそのまま渡し、描けないものの近似は受け取り側に任せる
+- モザイク対象 (§8) と裏面の省略はフラグで渡す
+- CMake で `FRAMEWORK_SOURCE=Mesh` を選ぶと組み込まれる
+- ファイル: `Rendering/Mesh/CubismRenderer_Mesh.{hpp,cpp}`, `Rendering/Mesh/CMakeLists.txt`
+
 ---
 
 ## 更新時の注意
